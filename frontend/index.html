@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>生产报工管理系统</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --primary: #1565c0; --primary-light: #1976d2; --primary-dark: #0d47a1;
+  --accent: #00b0ff; --success: #00c853; --warning: #ff9800; --danger: #f44336;
+  --sidebar-w: 240px; --header-h: 60px;
+  --bg: #f0f2f5; --card: #ffffff; --text: #1a1a2e; --text2: #5a6272;
+  --border: #e8eaf0;
+}
+body { font-family: 'Microsoft YaHei', sans-serif; background: var(--bg); color: var(--text); display: flex; height: 100vh; overflow: hidden; }
+
+/* 侧边栏 */
+.sidebar {
+  width: var(--sidebar-w); height: 100vh;
+  background: linear-gradient(180deg, #0d47a1 0%, #1565c0 50%, #1976d2 100%);
+  display: flex; flex-direction: column;
+  transition: width 0.3s; flex-shrink: 0; z-index: 100; overflow: hidden;
+}
+.sidebar.collapsed { width: 64px; }
+.sidebar-logo {
+  height: var(--header-h); padding: 0 20px;
+  display: flex; align-items: center; gap: 12px;
+  border-bottom: 1px solid rgba(255,255,255,0.1); flex-shrink: 0;
+}
+.logo-icon { font-size: 28px; flex-shrink: 0; }
+.logo-text { color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+.nav-group { padding: 12px 0; flex: 1; overflow-y: auto; }
+.nav-group-title {
+  color: rgba(255,255,255,0.4); font-size: 11px; padding: 8px 20px 4px;
+  text-transform: uppercase; letter-spacing: 1px; white-space: nowrap; overflow: hidden;
+}
+.sidebar.collapsed .nav-group-title { opacity: 0; }
+.nav-item {
+  display: flex; align-items: center; gap: 14px;
+  padding: 12px 20px; cursor: pointer;
+  color: rgba(255,255,255,0.7); font-size: 14px;
+  transition: all 0.2s; white-space: nowrap; overflow: hidden;
+  border-left: 3px solid transparent;
+}
+.nav-item:hover { background: rgba(255,255,255,0.1); color: #fff; }
+.nav-item.active { background: rgba(255,255,255,0.15); color: #fff; border-left-color: var(--accent); }
+.nav-icon { font-size: 18px; flex-shrink: 0; }
+.nav-label { overflow: hidden; transition: opacity 0.3s; }
+.sidebar.collapsed .nav-label { opacity: 0; width: 0; }
+.sidebar-footer {
+  padding: 16px 20px; border-top: 1px solid rgba(255,255,255,0.1);
+  display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+}
+.sidebar-avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--accent); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 14px; flex-shrink: 0; }
+.sidebar-user { overflow: hidden; }
+.sidebar-username { color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.sidebar-role { color: rgba(255,255,255,0.5); font-size: 11px; white-space: nowrap; }
+.sidebar.collapsed .sidebar-user { display: none; }
+
+/* 主内容区 */
+.main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.header {
+  height: var(--header-h); background: var(--card);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 24px;
+  flex-shrink: 0;
+}
+.header-left { display: flex; align-items: center; gap: 16px; }
+.collapse-btn { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text2); padding: 4px; border-radius: 6px; }
+.collapse-btn:hover { background: var(--bg); }
+.breadcrumb { color: var(--text2); font-size: 14px; }
+.breadcrumb span { color: var(--text); font-weight: 500; }
+.header-right { display: flex; align-items: center; gap: 16px; }
+.header-time { color: var(--text2); font-size: 13px; }
+.header-user { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 6px 12px; border-radius: 20px; transition: background 0.2s; }
+.header-user:hover { background: var(--bg); }
+.header-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--primary); display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; }
+.header-name { font-size: 14px; font-weight: 500; }
+.btn-logout { background: none; border: 1px solid var(--border); padding: 6px 14px; border-radius: 20px; font-size: 13px; cursor: pointer; color: var(--text2); transition: all 0.2s; }
+.btn-logout:hover { background: var(--danger); color: #fff; border-color: var(--danger); }
+.content { flex: 1; overflow-y: auto; padding: 24px; }
+
+/* 页面显示控制 */
+.page { display: none; }
+.page.active { display: block; }
+
+/* 通用卡片 */
+.card { background: var(--card); border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); padding: 20px; margin-bottom: 20px; }
+.card-title { font-size: 16px; font-weight: 600; color: var(--text); margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+.card-title::before { content: ''; width: 4px; height: 16px; background: var(--primary); border-radius: 2px; display: block; }
+
+/* 统计卡片 */
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
+.stat-card {
+  background: var(--card); border-radius: 12px; padding: 20px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  display: flex; align-items: center; gap: 16px;
+  transition: transform 0.2s, box-shadow 0.2s;
+  border-left: 4px solid transparent;
+}
+.stat-card:hover { transform: translateY(-3px); box-shadow: 0 6px 20px rgba(0,0,0,0.1); }
+.stat-card:nth-child(1) { border-left-color: var(--primary); }
+.stat-card:nth-child(2) { border-left-color: var(--success); }
+.stat-card:nth-child(3) { border-left-color: var(--warning); }
+.stat-card:nth-child(4) { border-left-color: var(--danger); }
+.stat-icon { width: 52px; height: 52px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; flex-shrink: 0; }
+.stat-icon.blue { background: rgba(21,101,192,0.1); }
+.stat-icon.green { background: rgba(0,200,83,0.1); }
+.stat-icon.orange { background: rgba(255,152,0,0.1); }
+.stat-icon.red { background: rgba(244,67,54,0.1); }
+.stat-info {}
+.stat-value { font-size: 26px; font-weight: 700; color: var(--text); }
+.stat-label { font-size: 12px; color: var(--text2); margin-top: 2px; }
+.stat-trend { font-size: 11px; margin-top: 4px; }
+.stat-trend.up { color: var(--success); }
+.stat-trend.down { color: var(--danger); }
+
+/* 图表网格 */
+.chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+.chart-grid-3 { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 20px; }
+.chart-box { height: 300px; }
+
+/* 表格 */
+.table-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
+.toolbar-left { display: flex; gap: 8px; flex-wrap: wrap; }
+.toolbar-right { display: flex; gap: 8px; }
+.search-input { padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; outline: none; width: 200px; transition: border-color 0.2s; }
+.search-input:focus { border-color: var(--primary); }
+.filter-select { padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; outline: none; cursor: pointer; background: var(--card); min-width: 120px; }
+.filter-select:focus { border-color: var(--primary); }
+.btn { padding: 8px 18px; border: none; border-radius: 8px; font-size: 13px; cursor: pointer; transition: all 0.2s; font-weight: 500; }
+.btn-primary { background: var(--primary); color: #fff; }
+.btn-primary:hover { background: var(--primary-dark); }
+.btn-success { background: var(--success); color: #fff; }
+.btn-success:hover { background: #00a844; }
+.btn-warning { background: var(--warning); color: #fff; }
+.btn-warning:hover { background: #e65100; }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-danger:hover { background: #c62828; }
+.btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text2); }
+.btn-outline:hover { background: var(--bg); }
+.btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
+table { width: 100%; border-collapse: collapse; }
+thead tr { background: var(--bg); }
+th { padding: 12px 14px; text-align: left; font-size: 13px; font-weight: 600; color: var(--text2); white-space: nowrap; }
+td { padding: 12px 14px; font-size: 13px; border-bottom: 1px solid var(--border); }
+tr:hover td { background: rgba(21,101,192,0.03); }
+.badge { padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+.badge-success { background: rgba(0,200,83,0.12); color: #00a844; }
+.badge-warning { background: rgba(255,152,0,0.12); color: #e65100; }
+.badge-danger { background: rgba(244,67,54,0.12); color: #c62828; }
+.badge-info { background: rgba(21,101,192,0.12); color: var(--primary); }
+
+/* 分页 */
+.pagination { display: flex; align-items: center; justify-content: space-between; padding-top: 16px; }
+.page-info { font-size: 13px; color: var(--text2); }
+.page-btns { display: flex; gap: 6px; }
+.page-btn { width: 32px; height: 32px; border: 1px solid var(--border); background: var(--card); border-radius: 6px; cursor: pointer; font-size: 13px; transition: all 0.2s; display: flex; align-items: center; justify-content: center; }
+.page-btn:hover { border-color: var(--primary); color: var(--primary); }
+.page-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+.page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* 弹窗 */
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1000; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+.modal-overlay.show { opacity: 1; pointer-events: all; }
+.modal { background: var(--card); border-radius: 16px; padding: 28px; width: 560px; max-width: 95vw; max-height: 85vh; overflow-y: auto; transform: scale(0.9); transition: transform 0.3s; }
+.modal-overlay.show .modal { transform: scale(1); }
+.modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+.modal-title { font-size: 18px; font-weight: 600; }
+.modal-close { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text2); padding: 4px; }
+.modal-close:hover { color: var(--danger); }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.form-group { margin-bottom: 16px; }
+.form-group label { display: block; font-size: 13px; color: var(--text2); margin-bottom: 6px; font-weight: 500; }
+.form-group label .required { color: var(--danger); margin-left: 2px; }
+.form-control { width: 100%; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; outline: none; transition: border-color 0.2s; }
+.form-control:focus { border-color: var(--primary); }
+.form-control.error { border-color: var(--danger); }
+.modal-footer { display: flex; justify-content: flex-end; gap: 10px; padding-top: 16px; border-top: 1px solid var(--border); }
+
+/* 确认弹窗 */
+.confirm-modal { width: 400px; text-align: center; }
+.confirm-icon { font-size: 48px; margin: 10px 0 16px; }
+.confirm-msg { font-size: 15px; color: var(--text); margin-bottom: 8px; }
+.confirm-sub { font-size: 13px; color: var(--text2); margin-bottom: 24px; }
+
+/* Toast */
+.toast-container { position: fixed; top: 20px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; }
+.toast { padding: 12px 20px; border-radius: 10px; font-size: 14px; color: #fff; box-shadow: 0 4px 12px rgba(0,0,0,0.2); transform: translateX(200px); opacity: 0; transition: all 0.3s; display: flex; align-items: center; gap: 8px; min-width: 250px; }
+.toast.show { transform: translateX(0); opacity: 1; }
+.toast.success { background: var(--success); }
+.toast.error { background: var(--danger); }
+.toast.warning { background: var(--warning); }
+.toast.info { background: var(--primary); }
+
+/* 个人中心 */
+.profile-grid { display: grid; grid-template-columns: 300px 1fr; gap: 20px; }
+.profile-avatar-box { text-align: center; padding: 30px 20px; }
+.profile-avatar { width: 90px; height: 90px; border-radius: 50%; background: var(--primary); margin: 0 auto 12px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 36px; }
+.profile-name { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+.profile-role { color: var(--text2); font-size: 13px; }
+
+/* 空状态 */
+.empty-state { text-align: center; padding: 40px 20px; color: var(--text2); }
+.empty-icon { font-size: 48px; margin-bottom: 12px; }
+
+/* 响应式 */
+@media(max-width: 1100px) { .stat-grid { grid-template-columns: repeat(2, 1fr); } }
+@media(max-width: 768px) {
+  .sidebar { position: fixed; transform: translateX(-100%); }
+  .sidebar.mobile-show { transform: translateX(0); }
+  .stat-grid { grid-template-columns: 1fr 1fr; }
+  .chart-grid, .chart-grid-3 { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<!-- 侧边栏 -->
+<div class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <span class="logo-icon">🏭</span>
+    <span class="logo-text">生产报工系统</span>
+  </div>
+  <div class="nav-group">
+    <div class="nav-group-title">主要功能</div>
+    <div class="nav-item active" onclick="showPage('dashboard')"><span class="nav-icon">📊</span><span class="nav-label">数据概览</span></div>
+    <div class="nav-item" onclick="showPage('reports')"><span class="nav-icon">📋</span><span class="nav-label">报工管理</span></div>
+    <div class="nav-item" onclick="showPage('workshops')"><span class="nav-icon">🏗️</span><span class="nav-label">车间管理</span></div>
+    <div class="nav-item" onclick="showPage('processes')"><span class="nav-icon">⚙️</span><span class="nav-label">工序管理</span></div>
+    <div class="nav-group-title" style="margin-top:8px">统计分析</div>
+    <div class="nav-item" onclick="showPage('analysis')"><span class="nav-icon">📈</span><span class="nav-label">生产分析</span></div>
+    <div class="nav-group-title" style="margin-top:8px">系统</div>
+    <div class="nav-item" onclick="showPage('profile')"><span class="nav-icon">👤</span><span class="nav-label">个人中心</span></div>
+  </div>
+  <div class="sidebar-footer">
+    <div class="sidebar-avatar" id="sidebarAvatar">A</div>
+    <div class="sidebar-user">
+      <div class="sidebar-username" id="sidebarName">管理员</div>
+      <div class="sidebar-role" id="sidebarRole">系统管理员</div>
+    </div>
+  </div>
+</div>
+
+<!-- 主区域 -->
+<div class="main">
+  <div class="header">
+    <div class="header-left">
+      <button class="collapse-btn" onclick="toggleSidebar()">☰</button>
+      <div class="breadcrumb">当前位置：<span id="breadcrumbText">数据概览</span></div>
+    </div>
+    <div class="header-right">
+      <div class="header-time" id="headerTime"></div>
+      <div class="header-user">
+        <div class="header-avatar" id="headerAvatar">A</div>
+        <span class="header-name" id="headerName">管理员</span>
+      </div>
+      <button class="btn-logout" onclick="logout()">退出登录</button>
+    </div>
+  </div>
+
+  <div class="content" id="content">
+    <!-- 数据概览 -->
+    <div class="page active" id="page-dashboard">
+      <div class="stat-grid">
+        <div class="stat-card"><div class="stat-icon blue">📋</div><div class="stat-info"><div class="stat-value" id="stat-records">--</div><div class="stat-label">报工记录总数</div><div class="stat-trend up" id="stat-pending">待审核 --</div></div></div>
+        <div class="stat-card"><div class="stat-icon green">✅</div><div class="stat-info"><div class="stat-value" id="stat-actual">--</div><div class="stat-label">今日实际产量</div><div class="stat-trend up" id="stat-cr">完成率 --%</div></div></div>
+        <div class="stat-card"><div class="stat-icon orange">🎯</div><div class="stat-info"><div class="stat-value" id="stat-qr">--%</div><div class="stat-label">综合合格率</div><div class="stat-trend up">质量指标</div></div></div>
+        <div class="stat-card"><div class="stat-icon red">⚠️</div><div class="stat-info"><div class="stat-value" id="stat-defect">--</div><div class="stat-label">不良品总数</div><div class="stat-trend down" id="stat-approved">已审核 --</div></div></div>
+      </div>
+      <div class="chart-grid-3">
+        <div class="card"><div class="card-title">近7天产量趋势</div><div class="chart-box" id="chart-trend"></div></div>
+        <div class="card"><div class="card-title">班次产量分布</div><div class="chart-box" id="chart-shift"></div></div>
+      </div>
+      <div class="chart-grid">
+        <div class="card"><div class="card-title">各车间实际产量对比</div><div class="chart-box" id="chart-workshop"></div></div>
+        <div class="card"><div class="card-title">各车间计划完成率</div><div class="chart-box" id="chart-completion"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">各工序合格率分析</div>
+        <div class="chart-box" id="chart-quality"></div>
+      </div>
+    </div>
+
+    <!-- 报工管理 -->
+    <div class="page" id="page-reports">
+      <div class="card">
+        <div class="table-toolbar">
+          <div class="toolbar-left">
+            <input class="search-input" id="reportSearch" placeholder="🔍 搜索单号/工人/车间" oninput="loadReports()">
+            <select class="filter-select" id="reportWorkshopFilter" onchange="loadReports()">
+              <option value="">全部车间</option>
+            </select>
+            <select class="filter-select" id="reportStatusFilter" onchange="loadReports()">
+              <option value="">全部状态</option>
+              <option value="待审核">待审核</option>
+              <option value="已审核">已审核</option>
+              <option value="已驳回">已驳回</option>
+            </select>
+          </div>
+          <div class="toolbar-right">
+            <button class="btn btn-primary" onclick="openReportModal()">＋ 新增报工</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto">
+          <table id="reportTable">
+            <thead><tr><th>报工单号</th><th>车间</th><th>工序</th><th>操作工</th><th>报工日期</th><th>班次</th><th>计划产量</th><th>实际产量</th><th>合格数</th><th>合格率</th><th>完成率</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody id="reportTbody"></tbody>
+          </table>
+        </div>
+        <div class="pagination" id="reportPagination"></div>
+      </div>
+    </div>
+
+    <!-- 车间管理 -->
+    <div class="page" id="page-workshops">
+      <div class="card">
+        <div class="table-toolbar">
+          <div class="toolbar-left">
+            <input class="search-input" id="workshopSearch" placeholder="🔍 搜索车间名称/编号" oninput="loadWorkshops()">
+            <select class="filter-select" id="workshopStatusFilter" onchange="loadWorkshops()">
+              <option value="">全部状态</option>
+              <option value="正常">正常</option>
+              <option value="停产">停产</option>
+            </select>
+          </div>
+          <div class="toolbar-right">
+            <button class="btn btn-primary" onclick="openWorkshopModal()">＋ 新增车间</button>
+          </div>
+        </div>
+        <table id="workshopTable">
+          <thead><tr><th>车间编号</th><th>车间名称</th><th>负责人</th><th>联系电话</th><th>状态</th><th>备注</th><th>操作</th></tr></thead>
+          <tbody id="workshopTbody"></tbody>
+        </table>
+        <div class="pagination" id="workshopPagination"></div>
+      </div>
+    </div>
+
+    <!-- 工序管理 -->
+    <div class="page" id="page-processes">
+      <div class="card">
+        <div class="table-toolbar">
+          <div class="toolbar-left">
+            <input class="search-input" id="processSearch" placeholder="🔍 搜索工序名称/编号" oninput="loadProcesses()">
+            <select class="filter-select" id="processWorkshopFilter" onchange="loadProcesses()">
+              <option value="">全部车间</option>
+            </select>
+            <select class="filter-select" id="processStatusFilter" onchange="loadProcesses()">
+              <option value="">全部状态</option>
+              <option value="启用">启用</option>
+              <option value="停用">停用</option>
+            </select>
+          </div>
+          <div class="toolbar-right">
+            <button class="btn btn-primary" onclick="openProcessModal()">＋ 新增工序</button>
+          </div>
+        </div>
+        <table id="processTable">
+          <thead><tr><th>工序编号</th><th>工序名称</th><th>所属车间</th><th>标准产量</th><th>计量单位</th><th>状态</th><th>备注</th><th>操作</th></tr></thead>
+          <tbody id="processTbody"></tbody>
+        </table>
+        <div class="pagination" id="processPagination"></div>
+      </div>
+    </div>
+
+    <!-- 生产分析 -->
+    <div class="page" id="page-analysis">
+      <div class="chart-grid">
+        <div class="card"><div class="card-title">各工序产量分布（饼图）</div><div class="chart-box" id="chart-process-pie"></div></div>
+        <div class="card"><div class="card-title">车间产量计划vs实际（柱状图）</div><div class="chart-box" id="chart-plan-actual"></div></div>
+      </div>
+      <div class="chart-grid">
+        <div class="card"><div class="card-title">各工序合格率（雷达图）</div><div class="chart-box" id="chart-radar"></div></div>
+        <div class="card"><div class="card-title">报工状态分布</div><div class="chart-box" id="chart-status-pie"></div></div>
+      </div>
+    </div>
+
+    <!-- 个人中心 -->
+    <div class="page" id="page-profile">
+      <div class="profile-grid">
+        <div class="card">
+          <div class="profile-avatar-box">
+            <div class="profile-avatar" id="profileAvatar">A</div>
+            <div class="profile-name" id="profileName">管理员</div>
+            <div class="profile-role" id="profileRoleBadge">系统管理员</div>
+          </div>
+        </div>
+        <div>
+          <div class="card" style="margin-bottom:16px">
+            <div class="card-title">基本信息</div>
+            <div class="form-row">
+              <div class="form-group"><label>用户名</label><input class="form-control" id="pUsername" readonly style="background:#f5f5f5"></div>
+              <div class="form-group"><label>真实姓名</label><input class="form-control" id="pName"></div>
+            </div>
+            <div class="form-row">
+              <div class="form-group"><label>邮箱</label><input class="form-control" id="pEmail" type="email"></div>
+              <div class="form-group"><label>手机号</label><input class="form-control" id="pPhone"></div>
+            </div>
+            <button class="btn btn-primary" onclick="saveProfile()">保存信息</button>
+          </div>
+          <div class="card">
+            <div class="card-title">修改密码</div>
+            <div class="form-group"><label>原密码</label><input class="form-control" id="pOldPwd" type="password" placeholder="请输入原密码"></div>
+            <div class="form-row">
+              <div class="form-group"><label>新密码</label><input class="form-control" id="pNewPwd" type="password" placeholder="至少6位"></div>
+              <div class="form-group"><label>确认新密码</label><input class="form-control" id="pConfirmPwd" type="password" placeholder="再次输入新密码"></div>
+            </div>
+            <button class="btn btn-warning" onclick="changePassword()">修改密码</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 报工弹窗 -->
+<div class="modal-overlay" id="reportModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="reportModalTitle">新增报工记录</div>
+      <button class="modal-close" onclick="closeModal('reportModal')">✕</button>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>车间<span class="required">*</span></label>
+        <select class="form-control" id="f_workshopId" onchange="loadProcessOptions()">
+          <option value="">请选择车间</option>
+        </select>
+      </div>
+      <div class="form-group"><label>工序<span class="required">*</span></label>
+        <select class="form-control" id="f_processId"><option value="">请先选择车间</option></select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>操作工<span class="required">*</span></label><input class="form-control" id="f_worker" placeholder="请输入操作工姓名"></div>
+      <div class="form-group"><label>报工日期<span class="required">*</span></label><input class="form-control" id="f_workDate" type="date"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>班次<span class="required">*</span></label>
+        <select class="form-control" id="f_shift">
+          <option value="早班">早班</option><option value="中班">中班</option><option value="夜班">夜班</option>
+        </select>
+      </div>
+      <div class="form-group"><label>计划产量<span class="required">*</span></label><input class="form-control" id="f_planOutput" type="number" placeholder="件"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>实际产量<span class="required">*</span></label><input class="form-control" id="f_actualOutput" type="number" placeholder="件"></div>
+      <div class="form-group"><label>合格数<span class="required">*</span></label><input class="form-control" id="f_qualifiedNum" type="number" placeholder="件"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>不良数</label><input class="form-control" id="f_defectNum" type="number" placeholder="件" value="0"></div>
+      <div class="form-group"><label>审核状态</label>
+        <select class="form-control" id="f_status">
+          <option value="待审核">待审核</option><option value="已审核">已审核</option><option value="已驳回">已驳回</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group"><label>备注</label><input class="form-control" id="f_remark" placeholder="可填写备注信息"></div>
+    <input type="hidden" id="f_id">
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('reportModal')">取消</button>
+      <button class="btn btn-primary" onclick="saveReport()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 车间弹窗 -->
+<div class="modal-overlay" id="workshopModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="workshopModalTitle">新增车间</div>
+      <button class="modal-close" onclick="closeModal('workshopModal')">✕</button>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>车间编号<span class="required">*</span></label><input class="form-control" id="w_code" placeholder="如：WS006"></div>
+      <div class="form-group"><label>车间名称<span class="required">*</span></label><input class="form-control" id="w_name" placeholder="请输入车间名称"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>负责人</label><input class="form-control" id="w_manager" placeholder="负责人姓名"></div>
+      <div class="form-group"><label>联系电话</label><input class="form-control" id="w_phone" placeholder="联系电话"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>状态</label>
+        <select class="form-control" id="w_status"><option value="正常">正常</option><option value="停产">停产</option></select>
+      </div>
+      <div class="form-group"><label>备注</label><input class="form-control" id="w_remark" placeholder="备注信息"></div>
+    </div>
+    <input type="hidden" id="w_id">
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('workshopModal')">取消</button>
+      <button class="btn btn-primary" onclick="saveWorkshop()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 工序弹窗 -->
+<div class="modal-overlay" id="processModal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="processModalTitle">新增工序</div>
+      <button class="modal-close" onclick="closeModal('processModal')">✕</button>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>工序编号<span class="required">*</span></label><input class="form-control" id="p_code" placeholder="如：PC011"></div>
+      <div class="form-group"><label>工序名称<span class="required">*</span></label><input class="form-control" id="p_name" placeholder="请输入工序名称"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>所属车间<span class="required">*</span></label>
+        <select class="form-control" id="p_workshopId"><option value="">请选择车间</option></select>
+      </div>
+      <div class="form-group"><label>标准产量（件/天）</label><input class="form-control" id="p_standardOutput" type="number" placeholder="件"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>计量单位</label><input class="form-control" id="p_unit" placeholder="件/台/套" value="件"></div>
+      <div class="form-group"><label>状态</label>
+        <select class="form-control" id="p_status"><option value="启用">启用</option><option value="停用">停用</option></select>
+      </div>
+    </div>
+    <div class="form-group"><label>备注</label><input class="form-control" id="p_remark" placeholder="备注信息"></div>
+    <input type="hidden" id="p_id">
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('processModal')">取消</button>
+      <button class="btn btn-primary" onclick="saveProcess()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 确认弹窗 -->
+<div class="modal-overlay" id="confirmModal">
+  <div class="modal confirm-modal">
+    <div class="confirm-icon">⚠️</div>
+    <div class="confirm-msg" id="confirmMsg">确定要删除吗？</div>
+    <div class="confirm-sub" id="confirmSub">此操作不可恢复</div>
+    <div class="modal-footer" style="justify-content:center">
+      <button class="btn btn-outline" onclick="closeModal('confirmModal')">取消</button>
+      <button class="btn btn-danger" id="confirmOkBtn">确定删除</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast容器 -->
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+const API = 'http://localhost:8080/api';
+let currentPage = 'dashboard';
+let reportPage = 1, workshopPage = 1, processPage = 1;
+let allWorkshops = [];
+let charts = {};
+
+// 初始化
+window.onload = async function() {
+  const token = localStorage.getItem('token');
+  if (!token) { window.location.href = 'login.html'; return; }
+  const info = JSON.parse(localStorage.getItem('userInfo') || '{}');
+  const name = info.name || info.username || '用户';
+  const initial = name.charAt(0).toUpperCase();
+  document.getElementById('sidebarName').textContent = name;
+  document.getElementById('sidebarRole').textContent = info.role === 'admin' ? '系统管理员' : info.role === 'manager' ? '生产经理' : '操作工';
+  document.getElementById('sidebarAvatar').textContent = initial;
+  document.getElementById('headerName').textContent = name;
+  document.getElementById('headerAvatar').textContent = initial;
+  document.getElementById('profileAvatar').textContent = initial;
+  document.getElementById('profileName').textContent = name;
+  document.getElementById('pUsername').value = info.username || '';
+  document.getElementById('pName').value = name;
+  updateTime();
+  setInterval(updateTime, 1000);
+  await loadWorkshopOptions();
+  await loadDashboard();
+};
+
+function updateTime() {
+  const now = new Date();
+  document.getElementById('headerTime').textContent = now.toLocaleString('zh-CN');
+}
+
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('collapsed');
+}
+
+function logout() {
+  localStorage.clear();
+  window.location.href = 'login.html';
+}
+
+function showPage(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + page).classList.add('active');
+  event.currentTarget.classList.add('active');
+  currentPage = page;
+  const names = {dashboard:'数据概览', reports:'报工管理', workshops:'车间管理', processes:'工序管理', analysis:'生产分析', profile:'个人中心'};
+  document.getElementById('breadcrumbText').textContent = names[page] || page;
+  if (page === 'dashboard') loadDashboard();
+  else if (page === 'reports') loadReports();
+  else if (page === 'workshops') loadWorkshops();
+  else if (page === 'processes') loadProcesses();
+  else if (page === 'analysis') loadAnalysis();
+  else if (page === 'profile') loadProfile();
+}
+
+// =========== API工具 ===========
+function getHeaders() {
+  return { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + localStorage.getItem('token') };
+}
+
+async function apiFetch(url, opt = {}) {
+  opt.headers = { ...getHeaders(), ...(opt.headers || {}) };
+  const res = await fetch(API + url, opt);
+  return res.json();
+}
+
+// =========== Toast ===========
+function toast(msg, type = 'success') {
+  const tc = document.getElementById('toastContainer');
+  const t = document.createElement('div');
+  const icons = { success:'✅', error:'❌', warning:'⚠️', info:'ℹ️' };
+  t.className = `toast ${type}`;
+  t.innerHTML = `<span>${icons[type]||''}</span><span>${msg}</span>`;
+  tc.appendChild(t);
+  setTimeout(() => t.classList.add('show'), 50);
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 3000);
+}
+
+// =========== 弹窗 ===========
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+function openModal(id) { document.getElementById(id).classList.add('show'); }
+
+function confirm(msg, sub, onOk) {
+  document.getElementById('confirmMsg').textContent = msg;
+  document.getElementById('confirmSub').textContent = sub || '此操作不可恢复';
+  const btn = document.getElementById('confirmOkBtn');
+  btn.onclick = () => { closeModal('confirmModal'); onOk(); };
+  openModal('confirmModal');
+}
+
+// =========== 车间选项加载 ===========
+async function loadWorkshopOptions() {
+  const data = await apiFetch('/workshops/all');
+  if (data.code === 200) {
+    allWorkshops = data.data;
+    // 填充各下拉框
+    const selects = ['reportWorkshopFilter', 'f_workshopId', 'processWorkshopFilter', 'p_workshopId'];
+    selects.forEach(sid => {
+      const s = document.getElementById(sid);
+      if (!s) return;
+      const first = s.options[0].text;
+      s.innerHTML = `<option value="">${first}</option>`;
+      allWorkshops.forEach(w => {
+        const opt = document.createElement('option');
+        opt.value = w.id; opt.textContent = w.name;
+        s.appendChild(opt);
+      });
+    });
+  }
+}
+
+async function loadProcessOptions() {
+  const wid = document.getElementById('f_workshopId').value;
+  const ps = document.getElementById('f_processId');
+  ps.innerHTML = '<option value="">请选择工序</option>';
+  if (!wid) return;
+  const data = await apiFetch(`/processes/byWorkshop/${wid}`);
+  if (data.code === 200) {
+    data.data.forEach(p => {
+      const opt = document.createElement('option');
+      opt.value = p.id; opt.textContent = p.name;
+      ps.appendChild(opt);
+    });
+  }
+}
+
+// =========== 仪表盘 ===========
+async function loadDashboard() {
+  const data = await apiFetch('/reports/statistics');
+  if (data.code !== 200) return;
+  const s = data.data;
+  document.getElementById('stat-records').textContent = s.totalRecords;
+  document.getElementById('stat-pending').textContent = `待审核 ${s.pendingReview}`;
+  document.getElementById('stat-actual').textContent = s.totalActual.toLocaleString();
+  document.getElementById('stat-cr').textContent = `完成率 ${s.completionRate}%`;
+  document.getElementById('stat-qr').textContent = s.qualityRate + '%';
+  document.getElementById('stat-defect').textContent = s.totalDefect;
+  document.getElementById('stat-approved').textContent = `已审核 ${s.approved}`;
+  renderTrendChart(s.dailyTrend);
+  renderShiftChart(s.shiftOutput);
+  renderWorkshopChart(s.workshopOutput);
+  renderCompletionChart(s.workshopCompletion);
+  renderQualityChart(s.processQuality);
+}
+
+function initChart(id) {
+  if (charts[id]) { charts[id].dispose(); }
+  charts[id] = echarts.init(document.getElementById(id));
+  return charts[id];
+}
+
+function renderTrendChart(data) {
+  const c = initChart('chart-trend');
+  c.setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['计划产量','实际产量'], bottom: 0 },
+    grid: { top: 20, left: 50, right: 20, bottom: 36 },
+    xAxis: { type: 'category', data: data.map(d => d.day), axisLabel: { fontSize: 11 } },
+    yAxis: { type: 'value' },
+    series: [
+      { name:'计划产量', type:'line', data: data.map(d => d.plan), smooth: true, itemStyle:{color:'#1565c0'}, areaStyle:{color:'rgba(21,101,192,0.1)'} },
+      { name:'实际产量', type:'line', data: data.map(d => d.actual), smooth: true, itemStyle:{color:'#00c853'}, areaStyle:{color:'rgba(0,200,83,0.1)'} }
+    ]
+  });
+}
+
+function renderShiftChart(data) {
+  const c = initChart('chart-shift');
+  const items = Object.entries(data).map(([name, value]) => ({ name, value }));
+  c.setOption({
+    tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+    legend: { bottom: 0, textStyle:{fontSize:12} },
+    series: [{
+      type: 'pie', radius: ['45%','70%'], center: ['50%','45%'],
+      data: items,
+      label: { show: true, formatter: '{b}\n{d}%', fontSize: 11 },
+      itemStyle: { borderRadius: 6 }
+    }]
+  });
+}
+
+function renderWorkshopChart(data) {
+  const c = initChart('chart-workshop');
+  const names = Object.keys(data);
+  const values = Object.values(data);
+  c.setOption({
+    tooltip: { trigger: 'axis' },
+    grid: { top: 20, left: 60, right: 20, bottom: 40 },
+    xAxis: { type: 'category', data: names, axisLabel: { fontSize: 11, rotate: 15 } },
+    yAxis: { type: 'value' },
+    series: [{ type: 'bar', data: values, itemStyle: { color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'#1976d2'},{offset:1,color:'#42a5f5'}]), borderRadius:[4,4,0,0] }, barMaxWidth: 50 }]
+  });
+}
+
+function renderCompletionChart(data) {
+  const c = initChart('chart-completion');
+  const names = Object.keys(data);
+  const plans = names.map(n => data[n].plan || 0);
+  const actuals = names.map(n => data[n].actual || 0);
+  c.setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { data:['计划','实际'], bottom:0 },
+    grid: { top: 20, left: 60, right: 20, bottom: 36 },
+    xAxis: { type: 'category', data: names, axisLabel: { fontSize: 11, rotate: 15 } },
+    yAxis: { type: 'value' },
+    series: [
+      { name:'计划', type:'bar', data: plans, itemStyle:{color:'rgba(255,152,0,0.8)',borderRadius:[4,4,0,0]}, barMaxWidth:30 },
+      { name:'实际', type:'bar', data: actuals, itemStyle:{color:'rgba(21,101,192,0.8)',borderRadius:[4,4,0,0]}, barMaxWidth:30 }
+    ]
+  });
+}
+
+function renderQualityChart(data) {
+  const c = initChart('chart-quality');
+  data.sort((a,b) => b.qualityRate - a.qualityRate);
+  c.setOption({
+    tooltip: { trigger: 'axis', formatter: params => `${params[0].name}<br/>合格率: ${params[0].value}%` },
+    grid: { top: 20, left: 80, right: 20, bottom: 30 },
+    xAxis: { type: 'value', max: 100, axisLabel:{ formatter:'{value}%' } },
+    yAxis: { type: 'category', data: data.map(d => d.name), axisLabel:{ fontSize:11 } },
+    series: [{ type: 'bar', data: data.map(d => d.qualityRate),
+      itemStyle:{ color: params => params.value >= 95 ? '#00c853' : params.value >= 90 ? '#1976d2' : '#ff9800', borderRadius:[0,4,4,0] },
+      label: { show:true, position:'right', formatter:'{c}%', fontSize:11 }, barMaxWidth:20
+    }]
+  });
+}
+
+// =========== 报工管理 ===========
+async function loadReports() {
+  const keyword = document.getElementById('reportSearch').value;
+  const workshopId = document.getElementById('reportWorkshopFilter').value;
+  const status = document.getElementById('reportStatusFilter').value;
+  let url = `/reports?page=${reportPage}&pageSize=8`;
+  if (keyword) url += `&keyword=${encodeURIComponent(keyword)}`;
+  if (workshopId) url += `&workshopId=${workshopId}`;
+  if (status) url += `&status=${encodeURIComponent(status)}`;
+  const data = await apiFetch(url);
+  if (data.code !== 200) return;
+  const { list, total, page, pageSize } = data.data;
+  const tbody = document.getElementById('reportTbody');
+  if (!list.length) { tbody.innerHTML = '<tr><td colspan="13" class="empty-state"><div class="empty-icon">📭</div><div>暂无报工记录</div></td></tr>'; }
+  else tbody.innerHTML = list.map(r => `
+    <tr>
+      <td><span style="font-weight:500;color:var(--primary)">${r.recordNo}</span></td>
+      <td>${r.workshopName}</td><td>${r.processName}</td><td>${r.worker}</td>
+      <td>${r.workDate}</td><td>${r.shift}</td>
+      <td>${r.planOutput}</td>
+      <td><strong>${r.actualOutput}</strong></td>
+      <td>${r.qualifiedNum}</td>
+      <td><span style="color:${r.qualityRate>=95?'#00c853':r.qualityRate>=90?'#1976d2':'#ff9800'};font-weight:600">${r.qualityRate}%</span></td>
+      <td><span style="color:${r.completionRate>=100?'#00c853':r.completionRate>=90?'#1976d2':'#ff9800'};font-weight:600">${r.completionRate}%</span></td>
+      <td><span class="badge ${r.status==='已审核'?'badge-success':r.status==='待审核'?'badge-warning':'badge-danger'}">${r.status}</span></td>
+      <td>
+        <button class="btn btn-primary btn-sm" onclick="editReport(${r.id})">编辑</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteReport(${r.id},'${r.recordNo}')">删除</button>
+      </td>
+    </tr>`).join('');
+  renderPagination('reportPagination', total, page, pageSize, p => { reportPage = p; loadReports(); });
+}
+
+function openReportModal(data = null) {
+  document.getElementById('reportModalTitle').textContent = data ? '编辑报工记录' : '新增报工记录';
+  document.getElementById('f_id').value = data ? data.id : '';
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('f_workshopId').value = data ? data.workshopId : '';
+  document.getElementById('f_worker').value = data ? data.worker : '';
+  document.getElementById('f_workDate').value = data ? data.workDate : today;
+  document.getElementById('f_shift').value = data ? data.shift : '早班';
+  document.getElementById('f_planOutput').value = data ? data.planOutput : '';
+  document.getElementById('f_actualOutput').value = data ? data.actualOutput : '';
+  document.getElementById('f_qualifiedNum').value = data ? data.qualifiedNum : '';
+  document.getElementById('f_defectNum').value = data ? data.defectNum : 0;
+  document.getElementById('f_status').value = data ? data.status : '待审核';
+  document.getElementById('f_remark').value = data ? (data.remark||'') : '';
+  if (data && data.workshopId) {
+    document.getElementById('f_workshopId').value = data.workshopId;
+    loadProcessOptions().then(() => {
+      document.getElementById('f_processId').value = data.processId;
+    });
+  } else {
+    document.getElementById('f_processId').innerHTML = '<option value="">请先选择车间</option>';
+  }
+  openModal('reportModal');
+}
+
+async function editReport(id) {
+  const data = await apiFetch(`/reports/${id}`);
+  if (data.code === 200) openReportModal(data.data);
+}
+
+async function saveReport() {
+  const wid = document.getElementById('f_workshopId').value;
+  const pid = document.getElementById('f_processId').value;
+  const worker = document.getElementById('f_worker').value.trim();
+  const workDate = document.getElementById('f_workDate').value;
+  const plan = document.getElementById('f_planOutput').value;
+  const actual = document.getElementById('f_actualOutput').value;
+  const qual = document.getElementById('f_qualifiedNum').value;
+  if (!wid || !pid || !worker || !workDate || !plan || !actual || !qual) { toast('请填写必填项', 'error'); return; }
+  const wObj = allWorkshops.find(w => w.id == wid);
+  const ps = document.getElementById('f_processId');
+  const pName = ps.options[ps.selectedIndex]?.text || '';
+  const body = {
+    workshopId: parseInt(wid), workshopName: wObj ? wObj.name : '',
+    processId: parseInt(pid), processName: pName,
+    worker, workDate, shift: document.getElementById('f_shift').value,
+    planOutput: parseInt(plan), actualOutput: parseInt(actual),
+    qualifiedNum: parseInt(qual), defectNum: parseInt(document.getElementById('f_defectNum').value||0),
+    status: document.getElementById('f_status').value, remark: document.getElementById('f_remark').value
+  };
+  const id = document.getElementById('f_id').value;
+  const data = await apiFetch(id ? `/reports/${id}` : '/reports', {
+    method: id ? 'PUT' : 'POST', body: JSON.stringify(body)
+  });
+  if (data.code === 200) { toast(id ? '更新成功' : '添加成功'); closeModal('reportModal'); loadReports(); loadDashboard(); }
+  else toast(data.message || '操作失败', 'error');
+}
+
+function deleteReport(id, name) {
+  confirm(`确定删除报工记录 "${name}" 吗？`, '删除后不可恢复', async () => {
+    const data = await apiFetch(`/reports/${id}`, { method: 'DELETE' });
+    if (data.code === 200) { toast('删除成功'); loadReports(); loadDashboard(); }
+    else toast(data.message, 'error');
+  });
+}
+
+// =========== 车间管理 ===========
+async function loadWorkshops() {
+  const keyword = document.getElementById('workshopSearch').value;
+  const status = document.getElementById('workshopStatusFilter').value;
+  let url = `/workshops?page=${workshopPage}&pageSize=8`;
+  if (keyword) url += `&keyword=${encodeURIComponent(keyword)}`;
+  if (status) url += `&status=${encodeURIComponent(status)}`;
+  const data = await apiFetch(url);
+  if (data.code !== 200) return;
+  const { list, total, page, pageSize } = data.data;
+  const tbody = document.getElementById('workshopTbody');
+  if (!list.length) { tbody.innerHTML = '<tr><td colspan="7" class="empty-state">暂无车间数据</td></tr>'; }
+  else tbody.innerHTML = list.map(w => `
+    <tr>
+      <td><span style="color:var(--text2);font-family:monospace">${w.code}</span></td>
+      <td><strong>${w.name}</strong></td>
+      <td>${w.manager||'-'}</td><td>${w.phone||'-'}</td>
+      <td><span class="badge ${w.status==='正常'?'badge-success':'badge-danger'}">${w.status}</span></td>
+      <td style="color:var(--text2)">${w.remark||'-'}</td>
+      <td>
+        <button class="btn btn-primary btn-sm" onclick="editWorkshop(${w.id})">编辑</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteWorkshop(${w.id},'${w.name}')">删除</button>
+      </td>
+    </tr>`).join('');
+  renderPagination('workshopPagination', total, page, pageSize, p => { workshopPage = p; loadWorkshops(); });
+}
+
+function openWorkshopModal(data = null) {
+  document.getElementById('workshopModalTitle').textContent = data ? '编辑车间' : '新增车间';
+  document.getElementById('w_id').value = data ? data.id : '';
+  document.getElementById('w_code').value = data ? data.code : '';
+  document.getElementById('w_name').value = data ? data.name : '';
+  document.getElementById('w_manager').value = data ? (data.manager||'') : '';
+  document.getElementById('w_phone').value = data ? (data.phone||'') : '';
+  document.getElementById('w_status').value = data ? data.status : '正常';
+  document.getElementById('w_remark').value = data ? (data.remark||'') : '';
+  openModal('workshopModal');
+}
+
+async function editWorkshop(id) {
+  const data = await apiFetch(`/workshops/${id}`);
+  if (data.code === 200) openWorkshopModal(data.data);
+}
+
+async function saveWorkshop() {
+  const code = document.getElementById('w_code').value.trim();
+  const name = document.getElementById('w_name').value.trim();
+  if (!code || !name) { toast('编号和名称不能为空', 'error'); return; }
+  const body = { code, name, manager:document.getElementById('w_manager').value, phone:document.getElementById('w_phone').value, status:document.getElementById('w_status').value, remark:document.getElementById('w_remark').value };
+  const id = document.getElementById('w_id').value;
+  const data = await apiFetch(id ? `/workshops/${id}` : '/workshops', { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) });
+  if (data.code === 200) { toast(id ? '更新成功' : '添加成功'); closeModal('workshopModal'); loadWorkshops(); loadWorkshopOptions(); }
+  else toast(data.message, 'error');
+}
+
+function deleteWorkshop(id, name) {
+  confirm(`确定删除车间 "${name}" 吗？`, '相关工序和报工记录可能受影响', async () => {
+    const data = await apiFetch(`/workshops/${id}`, { method: 'DELETE' });
+    if (data.code === 200) { toast('删除成功'); loadWorkshops(); loadWorkshopOptions(); }
+    else toast(data.message, 'error');
+  });
+}
+
+// =========== 工序管理 ===========
+async function loadProcesses() {
+  const keyword = document.getElementById('processSearch').value;
+  const workshopId = document.getElementById('processWorkshopFilter').value;
+  const status = document.getElementById('processStatusFilter').value;
+  let url = `/processes?page=${processPage}&pageSize=8`;
+  if (keyword) url += `&keyword=${encodeURIComponent(keyword)}`;
+  if (workshopId) url += `&workshopId=${workshopId}`;
+  if (status) url += `&status=${encodeURIComponent(status)}`;
+  const data = await apiFetch(url);
+  if (data.code !== 200) return;
+  const { list, total, page, pageSize } = data.data;
+  const tbody = document.getElementById('processTbody');
+  if (!list.length) { tbody.innerHTML = '<tr><td colspan="8" class="empty-state">暂无工序数据</td></tr>'; }
+  else tbody.innerHTML = list.map(p => `
+    <tr>
+      <td><span style="color:var(--text2);font-family:monospace">${p.code}</span></td>
+      <td><strong>${p.name}</strong></td>
+      <td>${p.workshopName}</td>
+      <td>${p.standardOutput} ${p.unit}/天</td>
+      <td>${p.unit}</td>
+      <td><span class="badge ${p.status==='启用'?'badge-success':'badge-danger'}">${p.status}</span></td>
+      <td style="color:var(--text2)">${p.remark||'-'}</td>
+      <td>
+        <button class="btn btn-primary btn-sm" onclick="editProcess(${p.id})">编辑</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteProcess(${p.id},'${p.name}')">删除</button>
+      </td>
+    </tr>`).join('');
+  renderPagination('processPagination', total, page, pageSize, p => { processPage = p; loadProcesses(); });
+}
+
+function openProcessModal(data = null) {
+  document.getElementById('processModalTitle').textContent = data ? '编辑工序' : '新增工序';
+  document.getElementById('p_id').value = data ? data.id : '';
+  document.getElementById('p_code').value = data ? data.code : '';
+  document.getElementById('p_name').value = data ? data.name : '';
+  document.getElementById('p_workshopId').value = data ? data.workshopId : '';
+  document.getElementById('p_standardOutput').value = data ? data.standardOutput : '';
+  document.getElementById('p_unit').value = data ? data.unit : '件';
+  document.getElementById('p_status').value = data ? data.status : '启用';
+  document.getElementById('p_remark').value = data ? (data.remark||'') : '';
+  openModal('processModal');
+}
+
+async function editProcess(id) {
+  const data = await apiFetch(`/processes/${id}`);
+  if (data.code === 200) openProcessModal(data.data);
+}
+
+async function saveProcess() {
+  const code = document.getElementById('p_code').value.trim();
+  const name = document.getElementById('p_name').value.trim();
+  const wid = document.getElementById('p_workshopId').value;
+  if (!code || !name || !wid) { toast('工序编号、名称和所属车间不能为空', 'error'); return; }
+  const wObj = allWorkshops.find(w => w.id == wid);
+  const body = { code, name, workshopId: parseInt(wid), workshopName: wObj?wObj.name:'', standardOutput: parseFloat(document.getElementById('p_standardOutput').value||0), unit: document.getElementById('p_unit').value, status: document.getElementById('p_status').value, remark: document.getElementById('p_remark').value };
+  const id = document.getElementById('p_id').value;
+  const data = await apiFetch(id ? `/processes/${id}` : '/processes', { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) });
+  if (data.code === 200) { toast(id ? '更新成功' : '添加成功'); closeModal('processModal'); loadProcesses(); }
+  else toast(data.message, 'error');
+}
+
+function deleteProcess(id, name) {
+  confirm(`确定删除工序 "${name}" 吗？`, '', async () => {
+    const data = await apiFetch(`/processes/${id}`, { method: 'DELETE' });
+    if (data.code === 200) { toast('删除成功'); loadProcesses(); }
+    else toast(data.message, 'error');
+  });
+}
+
+// =========== 生产分析 ===========
+async function loadAnalysis() {
+  const data = await apiFetch('/reports/statistics');
+  if (data.code !== 200) return;
+  const s = data.data;
+  // 工序产量饼图
+  const c1 = initChart('chart-process-pie');
+  const pData = (s.processQuality||[]).map(p => ({name: p.name, value: p.actualOutput}));
+  c1.setOption({
+    tooltip: { trigger: 'item', formatter: '{b}: {c}件 ({d}%)' },
+    legend: { bottom: 0, type: 'scroll' },
+    series: [{ type: 'pie', radius: ['35%','65%'], center: ['50%','45%'], data: pData, itemStyle:{ borderRadius: 6 }, label:{ formatter:'{b}\n{d}%', fontSize:11 } }]
+  });
+  // 计划vs实际柱状图
+  const c2 = initChart('chart-plan-actual');
+  const wNames = Object.keys(s.workshopCompletion||{});
+  c2.setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { data:['计划','实际'], bottom:0 },
+    grid: { top:20, left:60, right:20, bottom:36 },
+    xAxis: { type:'category', data: wNames, axisLabel:{ fontSize:11, rotate:15 } },
+    yAxis: { type:'value' },
+    series: [
+      { name:'计划', type:'bar', data: wNames.map(n=>s.workshopCompletion[n].plan||0), itemStyle:{color:'rgba(255,152,0,0.8)',borderRadius:[4,4,0,0]}, barMaxWidth:30 },
+      { name:'实际', type:'bar', data: wNames.map(n=>s.workshopCompletion[n].actual||0), itemStyle:{color:'rgba(21,101,192,0.8)',borderRadius:[4,4,0,0]}, barMaxWidth:30 }
+    ]
+  });
+  // 雷达图
+  const c3 = initChart('chart-radar');
+  const pq = (s.processQuality||[]).slice(0, 7);
+  c3.setOption({
+    tooltip: {},
+    radar: { indicator: pq.map(p => ({name: p.name, max: 100})), radius: '65%' },
+    series: [{ type:'radar', data: [{ value: pq.map(p=>p.qualityRate), name:'合格率', areaStyle:{color:'rgba(21,101,192,0.2)'}, lineStyle:{color:'#1565c0'} }] }]
+  });
+  // 状态分布饼图
+  const c4 = initChart('chart-status-pie');
+  c4.setOption({
+    tooltip: { trigger:'item', formatter:'{b}: {c}条 ({d}%)' },
+    legend: { bottom:0 },
+    series: [{ type:'pie', radius:['40%','68%'], center:['50%','45%'],
+      data: [
+        { name:'已审核', value: s.approved, itemStyle:{color:'#00c853'} },
+        { name:'待审核', value: s.pendingReview, itemStyle:{color:'#ff9800'} },
+        { name:'已驳回', value: s.rejected, itemStyle:{color:'#f44336'} }
+      ],
+      label:{formatter:'{b}\n{c}条', fontSize:12}, itemStyle:{borderRadius:6}
+    }]
+  });
+}
+
+// =========== 个人中心 ===========
+async function loadProfile() {
+  const data = await apiFetch('/auth/info');
+  if (data.code === 200) {
+    const u = data.data;
+    document.getElementById('pUsername').value = u.username || '';
+    document.getElementById('pName').value = u.name || '';
+    document.getElementById('pEmail').value = u.email || '';
+    document.getElementById('pPhone').value = u.phone || '';
+    document.getElementById('profileName').textContent = u.name || u.username;
+    const initial = (u.name||u.username||'U').charAt(0).toUpperCase();
+    document.getElementById('profileAvatar').textContent = initial;
+    const roleMap = {admin:'系统管理员', manager:'生产经理', worker:'操作工'};
+    document.getElementById('profileRoleBadge').textContent = roleMap[u.role] || u.role;
+  }
+}
+
+async function saveProfile() {
+  const body = { name: document.getElementById('pName').value, email: document.getElementById('pEmail').value, phone: document.getElementById('pPhone').value };
+  const info = JSON.parse(localStorage.getItem('userInfo') || '{}');
+  const data = await apiFetch(`/users/${info.id}`, { method: 'PUT', body: JSON.stringify(body) });
+  if (data.code === 200) {
+    toast('信息更新成功');
+    info.name = body.name;
+    localStorage.setItem('userInfo', JSON.stringify(info));
+    document.getElementById('headerName').textContent = body.name;
+    document.getElementById('sidebarName').textContent = body.name;
+    document.getElementById('profileName').textContent = body.name;
+  } else toast(data.message, 'error');
+}
+
+async function changePassword() {
+  const oldPwd = document.getElementById('pOldPwd').value;
+  const newPwd = document.getElementById('pNewPwd').value;
+  const confirmPwd = document.getElementById('pConfirmPwd').value;
+  if (!oldPwd || !newPwd) { toast('请填写密码', 'error'); return; }
+  if (newPwd !== confirmPwd) { toast('两次密码不一致', 'error'); return; }
+  if (newPwd.length < 6) { toast('新密码至少6位', 'error'); return; }
+  const info = JSON.parse(localStorage.getItem('userInfo') || '{}');
+  const data = await apiFetch(`/users/${info.id}/password`, {
+    method: 'PUT', body: JSON.stringify({ oldPassword: oldPwd, newPassword: newPwd })
+  });
+  if (data.code === 200) { toast('密码修改成功，请重新登录', 'success'); setTimeout(logout, 2000); }
+  else toast(data.message || '旧密码错误', 'error');
+}
+
+// =========== 分页 ===========
+function renderPagination(id, total, page, pageSize, onChange) {
+  const totalPages = Math.ceil(total / pageSize);
+  const el = document.getElementById(id);
+  const start = (page - 1) * pageSize + 1;
+  const end = Math.min(page * pageSize, total);
+  let btns = `<button class="page-btn" onclick="(${onChange.toString()})(${page-1})" ${page<=1?'disabled':''}>‹</button>`;
+  for (let i = Math.max(1, page-2); i <= Math.min(totalPages, page+2); i++) {
+    btns += `<button class="page-btn ${i===page?'active':''}" onclick="(${onChange.toString()})(${i})">${i}</button>`;
+  }
+  btns += `<button class="page-btn" onclick="(${onChange.toString()})(${page+1})" ${page>=totalPages?'disabled':''}>›</button>`;
+  el.innerHTML = `<div class="page-info">共 ${total} 条，显示 ${start}-${end}</div><div class="page-btns">${btns}</div>`;
+}
+
+window.addEventListener('resize', () => { Object.values(charts).forEach(c => c && c.resize()); });
+</script>
+</body>
+</html>
